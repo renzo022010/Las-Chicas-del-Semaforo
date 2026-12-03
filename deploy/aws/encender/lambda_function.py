@@ -67,11 +67,27 @@ def power_on(body):
     current=state()
     if current=='stopping':return reply({'error':'El servidor se está apagando; intenta en un minuto','estado':STATES[current]},409)
     if current=='stopped':
-        client('ec2').start_instances(InstanceIds=[INSTANCE]);current='pending'
+        try:client('ec2').start_instances(InstanceIds=[INSTANCE])
+        except Exception as exc:
+            code=(getattr(exc,'response',None) or {}).get('Error',{}).get('Code','')
+            print(json.dumps({'encender_rechazado':claims.get('email'),'codigo':code}))
+            return reply({'error':'Tu cuenta es correcta, pero AWS no permitió encender el servidor '
+                          '(el proyecto puede estar pausado por el límite de gasto). Avisa a Diego.'},503)
+        current='pending'
     print(json.dumps({'encendido_por':claims.get('email'),'estado':current}))
     return reply({'estado':STATES.get(current,current),'app':APP,'nombre':claims.get('name','')})
 
+def permission_check():
+    """Prueba sin encender (DryRun) si el rol de esta funcion puede encender la instancia."""
+    try:client('ec2').start_instances(InstanceIds=[INSTANCE],DryRun=True)
+    except Exception as exc:
+        code=(getattr(exc,'response',None) or {}).get('Error',{}).get('Code','')
+        return {'encender_permitido':code=='DryRunOperation','codigo':code}
+    return {'encender_permitido':True,'codigo':'ok'}
+
 def handler(event,context=None):
+    # Invocacion directa con credenciales de AWS (aws lambda invoke): la URL publica siempre trae requestContext.
+    if 'requestContext' not in event and event.get('prueba')=='permiso':return permission_check()
     http=(event.get('requestContext') or {}).get('http') or {}
     method=http.get('method','GET');path=event.get('rawPath') or '/'
     if method=='GET' and path=='/':return reply(PAGE.replace('__APP__',APP),kind='text/html')

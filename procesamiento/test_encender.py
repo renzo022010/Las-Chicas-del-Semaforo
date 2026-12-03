@@ -56,4 +56,28 @@ class PowerPageTests(unittest.TestCase):
         status,body=call('/encender',{'email':'ana@lab.test','session':'s','new_password':'NuevaClave1'})
         self.assertEqual((status,body['estado']),(200,'encendido'));self.assertFalse(self.ec2.started)
 
+
+
+class DeniedEc2(FakeEc2):
+    def start_instances(self,InstanceIds,DryRun=False):
+        raise aws_error('UnauthorizedOperation' if not DryRun else 'UnauthorizedOperation')
+
+class AllowedDryRunEc2(FakeEc2):
+    def start_instances(self,InstanceIds,DryRun=False):
+        if DryRun:raise aws_error('DryRunOperation')
+        super().start_instances(InstanceIds)
+
+class PowerBlockedTests(unittest.TestCase):
+    def test_clear_message_when_aws_blocks_the_start(self):
+        lam._clients.clear();lam._clients.update({'ec2':DeniedEc2('stopped'),'cognito-idp':FakeIdp(['admin_lab'])})
+        status,body=call('/encender',{'email':'ana@lab.test','password':'Correcta1'})
+        self.assertEqual(status,503);self.assertIn('AWS no permitió encender',body['error'])
+
+    def test_permission_check_only_by_direct_invoke(self):
+        lam._clients.clear();lam._clients.update({'ec2':DeniedEc2('stopped')})
+        self.assertEqual(lam.handler({'prueba':'permiso'}),{'encender_permitido':False,'codigo':'UnauthorizedOperation'})
+        lam._clients.update({'ec2':AllowedDryRunEc2('stopped')})
+        self.assertTrue(lam.handler({'prueba':'permiso'})['encender_permitido'])
+        # Por la URL publica (con requestContext) no existe esa prueba
+        self.assertEqual(call('/',{'prueba':'permiso'},method='POST')[0],404)
 if __name__=='__main__':unittest.main(verbosity=2)

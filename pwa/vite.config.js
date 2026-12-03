@@ -30,7 +30,8 @@ export default defineConfig({
         ],
       },
       // Las fotos y resultados dependen de la API local: nunca se sirven desde la cache.
-      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/docs/, /^\/redoc/, /^\/openapi\.json/] },
+      // importScripts: al llegar una version nueva, recarga las pestanas abiertas (ver public/sw-recargar.js).
+      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/docs/, /^\/redoc/, /^\/openapi\.json/], importScripts: ['sw-recargar.js'] },
     }),
   ],
   // La build va directo a procesamiento/web: el servidor de Python la sirve sin necesitar Node.
